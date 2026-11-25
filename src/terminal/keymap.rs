@@ -65,6 +65,13 @@ pub fn encode(keystroke: &Keystroke, mode: TermMode) -> Option<Vec<u8>> {
         "f11" => Some(b"\x1b[23~".to_vec()),
         "f12" => Some(b"\x1b[24~".to_vec()),
 
+        // Enter with a modifier is ESC then Enter -- Meta+Enter, what Alt+Enter
+        // sends in an xterm -- so a prompt that edits several lines (Claude
+        // Code, codex, fish, zsh with a binding) takes it as "new line, don't
+        // submit". Plain `\r` with any modifier made Ctrl+Enter submit. A
+        // shell that binds nothing to it does nothing with it, rather than
+        // running the line.
+        "enter" if mods.control || mods.shift || mods.alt => Some(b"\x1b\r".to_vec()),
         "enter" => Some(b"\r".to_vec()),
         "tab" => {
             if mods.shift {
@@ -168,4 +175,21 @@ fn modifier_param(mods: &gpui::Modifiers) -> Option<u8> {
         param += 4;
     }
     (param > 1).then_some(param)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(k: &str) -> Vec<u8> {
+        encode(&Keystroke::parse(k).unwrap(), TermMode::empty()).unwrap()
+    }
+
+    #[test]
+    fn modified_enter_is_a_new_line_not_a_submit() {
+        assert_eq!(key("enter"), b"\r");
+        for k in ["ctrl-enter", "shift-enter", "alt-enter", "ctrl-shift-enter"] {
+            assert_eq!(key(k), b"\x1b\r", "{k}");
+        }
+    }
 }

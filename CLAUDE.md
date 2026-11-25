@@ -146,6 +146,9 @@ the change is marked `PulseTerm patch` in `src/vulkan/surface.rs` and `mod.rs`.
   wrong is why arrows "work in bash but not in vim" in a hand-rolled terminal.
   Backspace sends DEL (0x7f), not BS. Ctrl+Shift+letter deliberately encodes to
   nothing so that whole keyboard region is free for app shortcuts.
+  Enter with Ctrl, Shift or Alt sends ESC then CR (Meta+Enter), which
+  multi-line prompts (Claude Code, codex, fish) read as "new line, don't
+  submit"; a plain `\r` made Ctrl+Enter submit.
 - `palette.rs` — alacritty colour to gpui `Hsla`. OSC overrides from the remote
   program win over the theme, which is what lets vim colourschemes and
   `dircolors` look right.
