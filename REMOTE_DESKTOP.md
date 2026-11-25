@@ -77,7 +77,11 @@ Decided next (2026-11-02), following the recommendations below:
   sees, so the zone is the strip just inside it (`chrome::reveal_zone`).
 * **Settings, mostly live**: resolution, fps, codec, bitrate (rejoin in a
   second or so); audio here/host/both; full keyboard; mouse desktop/game;
-  pointer host's/both; scroll as here/reversed; latency normal/low; host CPU
+  pointer host's/both; scroll as here/reversed; scroll speed 10-200% (a touchpad
+  sends many small steps and scrolled the host far too fast at 100%; to a
+  host without uinput only whole detents are sent, because Sunshine's XTest
+  fallback clicks the wheel once per event whatever its size -- on orion the
+  speed setting did nothing until then); latency normal/low; host CPU
   (encoder speed, threads, error correction -- Apply restarts Sunshine).
 * **Input**: full keyboard while the window is focused and the pointer is on
   it (an evdev grab, after a one-time keyboards-only udev grant; otherwise

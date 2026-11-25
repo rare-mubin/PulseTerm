@@ -813,8 +813,12 @@ impl App {
                 let w = ev.wheel;
                 if to_host {
                     let reversed = self.config.scroll == "reversed";
+                    let speed = self.config.scroll_speed as f32 / 100.0;
+                    // No uinput on the host: Sunshine scrolls through XTest,
+                    // a click per event (Stream::wheel).
+                    let whole = matches!(&self.probe, Probe::Done(f) if !f.uinput);
                     if let Some(s) = &mut self.stream {
-                        s.wheel(&w, reversed);
+                        s.wheel(&w, reversed, speed, whole);
                     }
                 } else {
                     self.ui.wheel += w.y;
@@ -1303,6 +1307,9 @@ impl App {
         }
         if let Some(v) = row(self, "Scroll", &mut y, &[("here", "as here"), ("reversed", "reversed")], &c.scroll) {
             self.set(|c| c.scroll = v.into());
+        }
+        if let Some(v) = row(self, "Scroll speed", &mut y, &[("10", "10%"), ("25", "25%"), ("50", "50%"), ("100", "100%"), ("200", "200%")], &c.scroll_speed.to_string()) {
+            self.set(|c| c.scroll_speed = v.parse().unwrap_or(100));
         }
         if let Some(v) = row(self, "Latency", &mut y, &[("normal", "normal"), ("low", "low")], &c.latency) {
             self.set(|c| c.latency = v.into());

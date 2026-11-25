@@ -10,6 +10,9 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+/// Scroll speeds on offer, percent (`StreamConfig::scroll_speed`).
+pub const SCROLL_SPEEDS: [u32; 5] = [10, 25, 50, 100, 200];
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StreamConfig {
@@ -41,6 +44,10 @@ pub struct StreamConfig {
     /// `here`: scroll the host as this computer scrolls (its natural-scroll
     /// setting included); `reversed`: the other way round.
     pub scroll: String,
+    /// How far the host scrolls per unit scrolled here, in percent, one of
+    /// `SCROLL_SPEEDS`: a touchpad sends many small steps and can scroll the
+    /// host far faster than it scrolls this computer.
+    pub scroll_speed: u32,
     /// `low`: frames shown without waiting for the display (may tear), a
     /// shorter audio buffer, and the host's encoder in its low-latency mode.
     pub latency: String,
@@ -88,6 +95,7 @@ impl Default for StreamConfig {
             mouse: "desktop".into(),
             pointer: "host".into(),
             scroll: "here".into(),
+            scroll_speed: 100,
             latency: "normal".into(),
             sw_preset: "superfast".into(),
             threads: 2,
@@ -136,6 +144,9 @@ impl StreamConfig {
         }
         if !["normal", "low"].contains(&self.latency.as_str()) {
             self.latency = "normal".into();
+        }
+        if !SCROLL_SPEEDS.contains(&self.scroll_speed) {
+            self.scroll_speed = 100;
         }
         if !["here", "reversed"].contains(&self.scroll.as_str()) {
             self.scroll = "here".into();

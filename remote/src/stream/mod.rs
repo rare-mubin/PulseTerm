@@ -396,20 +396,29 @@ impl Stream {
     /// already in the direction this computer's own setting gives them, so a
     /// "natural scroll" touchpad scrolls the host the way it scrolls here.
     /// (Undoing the flip, as this did for a while, reversed it on the host.)
-    /// `reversed` turns it round on purpose, for a host that wants that.
-    pub fn wheel(&mut self, w: &SDL_MouseWheelEvent, reversed: bool) {
+    /// `reversed` turns it round on purpose, for a host that wants that;
+    /// `speed` scales it (1.0 as here), for a touchpad that scrolls the host
+    /// too far.
+    ///
+    /// `whole` sends only whole detents (120), carrying the rest: for a host
+    /// whose Sunshine has no uinput and scrolls through XTest, which turns
+    /// *every* scroll event into one wheel click whatever its size. A
+    /// touchpad's stream of tiny steps then scrolled a click apiece -- far too
+    /// fast, and no speed setting could slow it, since a smaller step was
+    /// still a click (seen on a Jetson). Whole detents make the clicks follow
+    /// the distance.
+    pub fn wheel(&mut self, w: &SDL_MouseWheelEvent, reversed: bool, speed: f32, whole: bool) {
         if !self.started {
             return;
         }
         self.flush_motion();
-        let sign = if reversed { -1.0 } else { 1.0 };
+        let sign = if reversed { -speed } else { speed };
         // 120 is one detent, the Windows convention the protocol uses;
-        // fractions are carried to the next event.
+        // fractions are carried to the next event, which is what keeps a
+        // slowed-down touchpad moving rather than rounding every step to 0.
         self.wheel_carry.0 += w.x * sign * 120.0;
         self.wheel_carry.1 += w.y * sign * 120.0;
-        let (dx, dy) = (self.wheel_carry.0.trunc(), self.wheel_carry.1.trunc());
-        self.wheel_carry.0 -= dx;
-        self.wheel_carry.1 -= dy;
+        let (dx, dy) = (take_scroll(&mut self.wheel_carry.0, whole), take_scroll(&mut self.wheel_carry.1, whole));
         unsafe {
             if dy != 0.0 {
                 ffi::LiSendHighResScrollEvent(dy as i16);
@@ -651,8 +660,47 @@ unsafe fn upload(texture: *mut SDL_Texture, p: &Picture) {
     }
 }
 
+/// What of the scroll carried so far to send now: every whole unit, or
+/// only whole detents (120) for a host that clicks once per event
+/// (`Stream::wheel`). The rest stays carried.
+fn take_scroll(carry: &mut f32, whole: bool) -> f32 {
+    let send = if whole { (*carry / 120.0).trunc() * 120.0 } else { carry.trunc() };
+    *carry -= send;
+    send
+}
+
 #[cfg(test)]
 mod tests {
+    use super::take_scroll;
+
+    /// A touchpad's small steps at 10%: an XTest host gets one click per
+    /// ten detents of movement, not one per event; a uinput host gets every
+    /// unit, smoothly. Direction survives, and nothing is lost to rounding.
+    #[test]
+    fn scroll_is_sent_in_units_or_whole_detents() {
+        let step = 0.1 * 0.3 * 120.0; // one touchpad event of 0.3, at 10%
+        let (mut xtest, mut hires) = (0.0f32, 0.0f32);
+        let (mut clicks, mut units) = (0, 0.0);
+        for _ in 0..1000 {
+            xtest += step;
+            hires += step;
+            let c = take_scroll(&mut xtest, true);
+            if c != 0.0 {
+                assert_eq!(c, 120.0);
+                clicks += 1;
+            }
+            units += take_scroll(&mut hires, false);
+        }
+        // 1000 events of 3.6 = 3600 units = 30 detents.
+        // (29 sent and the 30th still carried: float sums land a hair short.)
+        assert!((29..=30).contains(&clicks), "one click per detent of distance, not one per event: {clicks}");
+        assert!((clicks as f32 * 120.0 + xtest - 3600.0).abs() < 0.5, "nothing lost");
+        assert!((units + hires - 3600.0).abs() < 0.5);
+        let mut back = -250.0;
+        assert_eq!(take_scroll(&mut back, true), -240.0);
+        assert_eq!(back, -10.0);
+    }
+
     use super::*;
 
     #[test]
