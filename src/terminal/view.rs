@@ -234,6 +234,17 @@ impl TerminalView {
                     self.pty = None;
                     cx.emit(TerminalEvent::Closed);
                 }
+                TermAction::Clipboard { text, primary } => {
+                    let item = ClipboardItem::new_string(text);
+                    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+                    if primary {
+                        cx.write_to_primary(item);
+                        continue;
+                    }
+                    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+                    let _ = primary;
+                    cx.write_to_clipboard(item);
+                }
             }
         }
     }

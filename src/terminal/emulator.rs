@@ -63,6 +63,11 @@ pub enum TermAction {
     TitleChanged(String),
     Bell,
     Exited,
+    /// OSC 52: the program asks for text to go on this computer's clipboard
+    /// (`primary`: the X11/Wayland primary selection instead). Over SSH it is
+    /// the only way a remote program -- Claude Code's copy, tmux, vim's `"+y`
+    /// with an OSC 52 plugin -- can reach the clipboard here.
+    Clipboard { text: String, primary: bool },
 }
 
 pub struct Emulator {
@@ -171,9 +176,16 @@ impl Emulator {
                     });
                     actions.push(TermAction::Write(format(rgb).into_bytes()));
                 }
-                // Clipboard round-trips (OSC 52) and the cursor-blink /
-                // mouse-shape hints aren't wired up yet; ignoring them is
-                // inert, not lossy.
+                // Only ever a store: `Config::osc52` stays at the emulator's
+                // default, `OnlyCopy`, so a remote program may write this
+                // computer's clipboard but never read it -- a load is refused
+                // inside the emulator before an event is raised.
+                TermEvent::ClipboardStore(ty, text) => actions.push(TermAction::Clipboard {
+                    text,
+                    primary: matches!(ty, alacritty_terminal::term::ClipboardType::Selection),
+                }),
+                // The cursor-blink and mouse-shape hints aren't wired up;
+                // ignoring them is inert, not lossy.
                 _ => {}
             }
         }
@@ -243,5 +255,23 @@ impl Emulator {
         }
         lines.reverse();
         lines
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// OSC 52 from a remote program reaches the clipboard; a request to read
+    /// the clipboard back is refused inside the emulator and raises nothing.
+    #[test]
+    fn osc52_copies_but_never_pastes() {
+        let mut e = Emulator::new(TermSize::new(80, 24), 100);
+        // "hello" in base64, to the clipboard (c) and to the primary selection (p).
+        let a = e.feed(b"\x1b]52;c;aGVsbG8=\x07");
+        assert!(matches!(&a[..], [TermAction::Clipboard { text, primary: false }] if text == "hello"));
+        let a = e.feed(b"\x1b]52;p;aGVsbG8=\x07");
+        assert!(matches!(&a[..], [TermAction::Clipboard { primary: true, .. }]));
+        assert!(e.feed(b"\x1b]52;c;?\x07").is_empty(), "no reading the clipboard");
     }
 }

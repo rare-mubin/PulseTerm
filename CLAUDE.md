@@ -135,6 +135,12 @@ the change is marked `PulseTerm patch` in `src/vulkan/surface.rs` and `mod.rs`.
   them as `TermAction`s. **`TermAction::Write` must be sent back up the pty** —
   those are cursor-position reports and device attributes, and dropping them is
   what makes some TUI programs hang waiting for a reply.
+  **OSC 52 is copy-only** (`TermAction::Clipboard`): a program may put text on
+  this computer's clipboard (or the primary selection) -- over SSH the only
+  way Claude Code's copy, tmux or vim reach it -- but `Config::osc52` stays at
+  alacritty's `OnlyCopy`, so a request to *read* the clipboard is refused
+  inside the emulator. Dropping the store, as the catch-all arm once did, made
+  every remote copy silently do nothing.
 - `element.rs` — a hand-written gpui `Element`, not a tree of divs. An 80x24 grid
   is ~2000 cells and a div per cell would rebuild that many taffy nodes per frame.
   Each frame walks the grid once and emits one quad per run of same-coloured
